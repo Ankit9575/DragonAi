@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dragon AI Predictor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-900 text-white min-h-screen p-5">
+
+  <h1 class="text-4xl text-center mb-6 text-yellow-400">
+    🐉 Dragon vs 🐯 AI Predictor
+  </h1>
+
+  <div class="max-w-xl mx-auto bg-gray-800 p-5 rounded shadow">
+
+    <!-- Input -->
+    <input id="dragon" placeholder="Dragon Card (A,2-10,J,Q,K)"
+      class="w-full p-3 mb-3 text-black rounded">
+
+    <input id="tiger" placeholder="Tiger Card"
+      class="w-full p-3 mb-3 text-black rounded">
+
+    <button onclick="addData()"
+      class="bg-blue-600 w-full py-2 rounded hover:bg-blue-700">
+      ➕ Add Entry
+    </button>
+
+    <!-- Prediction -->
+    <div class="mt-5">
+      <h2 class="text-xl">🔮 Prediction:</h2>
+      <p id="result" class="text-green-400 text-lg"></p>
+    </div>
+
+    <!-- Status -->
+    <div class="mt-4 text-sm text-gray-400">
+      Status: <span id="status">Checking...</span>
+    </div>
+
+  </div>
+
+<script>
+
+function getWinner(d,t){
+  let map={'A':1,'J':11,'Q':12,'K':13};
+  let dv=map[d.toUpperCase()]||parseInt(d);
+  let tv=map[t.toUpperCase()]||parseInt(t);
+
+  if(dv>tv) return "Dragon";
+  if(tv>dv) return "Tiger";
+  return "Tie";
+}
+
+function addData(){
+  let d=document.getElementById("dragon").value.trim();
+  let t=document.getElementById("tiger").value.trim();
+
+  if(!d || !t){
+    alert("Enter both cards");
+    return;
+  }
+
+  fetch("/save-log",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({
+      dragonCard:d,
+      tigerCard:t,
+      winner:getWinner(d,t)
+    })
+  });
+
+  document.getElementById("dragon").value="";
+  document.getElementById("tiger").value="";
+
+  predict();
+}
+
+function predict(){
+  fetch("/predict")
+  .then(r=>r.json())
+  .then(data=>{
+    document.getElementById("result").innerText =
+      data.prediction
+        ? data.prediction + " ("+data.confidence+"%)"
+        : "Not enough data";
+  });
+}
+
+// Check server status
+fetch("/predict")
+.then(()=>document.getElementById("status").innerText="🟢 Running")
+.catch(()=>document.getElementById("status").innerText="🔴 Error");
+
+</script>
+
+</body>
+</html>

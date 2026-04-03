@@ -1,84 +1,111 @@
 from flask import Flask, request, jsonify, render_template
-import csv, os
+import sqlite3
 from collections import defaultdict
 
 app = Flask(__name__)
 
-FILE = "logs.csv"
+DB = "data.db"
 
-# Create CSV
-if not os.path.exists(FILE):
-    with open(FILE, "w", newline="") as f:
-        csv.writer(f).writerow(["dragon","tiger","winner"])
+# ✅ Create database table
+def init_db():
+    conn = sqlite3.connect(DB)
+    c = conn.cursor()
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        dragon TEXT,
+        tiger TEXT,
+        winner TEXT
+    )
+    """)
+    conn.commit()
+    conn.close()
 
-# Homepage
+init_db()
+
+# ✅ Homepage
 @app.route("/")
 def home():
     return render_template("index.html")
 
-# Save log
+# ✅ Save data
 @app.route("/save-log", methods=["POST"])
 def save():
     data = request.json
-    with open(FILE, "a", newline="") as f:
-        csv.writer(f).writerow([data["dragonCard"], data["tigerCard"], data["winner"]])
-    return jsonify({"msg":"saved"})
 
-# Get history
+    conn = sqlite3.connect(DB)
+    c = conn.cursor()
+    c.execute("INSERT INTO logs (dragon, tiger, winner) VALUES (?, ?, ?)",
+              (data["dragonCard"], data["tigerCard"], data["winner"]))
+    conn.commit()
+    conn.close()
+
+    return jsonify({"msg": "saved"})
+
+# ✅ Get history
 @app.route("/history")
 def history():
-    data=[]
-    with open(FILE) as f:
-        reader=csv.DictReader(f)
-        for row in reader:
-            data.append(row)
-    return jsonify(data[-20:])  # last 20 entries
+    conn = sqlite3.connect(DB)
+    c = conn.cursor()
+    c.execute("SELECT dragon, tiger, winner FROM logs ORDER BY id DESC LIMIT 20")
+    rows = c.fetchall()
+    conn.close()
 
-# AI Prediction
+    data = [{"dragon":r[0], "tiger":r[1], "winner":r[2]} for r in rows]
+    return jsonify(data)
+
+# ✅ AI Prediction
 @app.route("/predict")
 def predict():
-    history=[]
+    conn = sqlite3.connect(DB)
+    c = conn.cursor()
+    c.execute("SELECT winner FROM logs")
+    rows = c.fetchall()
+    conn.close()
 
-    with open(FILE) as f:
-        reader=csv.DictReader(f)
-        for row in reader:
-            history.append(row["winner"])
+    history = [r[0] for r in rows]
 
-    if len(history)<5:
-        return jsonify({"prediction":None})
+    if len(history) < 5:
+        return jsonify({"prediction": None})
 
-    patterns=defaultdict(lambda:{"Dragon":0,"Tiger":0,"Tie":0})
+    patterns = defaultdict(lambda: {"Dragon":0,"Tiger":0,"Tie":0})
 
-    correct=0
-    total=0
+    correct = 0
+    total = 0
 
-    # Train + evaluate
     for i in range(len(history)-2):
-        key=(history[i],history[i+1])
-        nxt=history[i+2]
+        key = (history[i], history[i+1])
+        nxt = history[i+2]
 
         if key in patterns:
-            pred=max(patterns[key], key=patterns[key].get)
+            pred = max(patterns[key], key=patterns[key].get)
             if pred == nxt:
-                correct+=1
-            total+=1
+                correct += 1
+            total += 1
 
-        patterns[key][nxt]+=1
+        patterns[key][nxt] += 1
 
-    last=(history[-2],history[-1])
+    last = (history[-2], history[-1])
 
     if last not in patterns:
-        return jsonify({"prediction":"Random","confidence":0,"accuracy":0,"tie_prob":0})
+        return jsonify({
+            "prediction":"Random",
+            "confidence":0,
+            "accuracy":0,
+            "tie_prob":0,
+            "dragon_prob":0,
+            "tiger_prob":0
+        })
 
-    result=patterns[last]
-    total_count=sum(result.values())
+    result = patterns[last]
+    total_count = sum(result.values())
 
     dragon_p = (result["Dragon"]/total_count)*100
     tiger_p = (result["Tiger"]/total_count)*100
     tie_p = (result["Tie"]/total_count)*100
 
-    pred=max(result, key=result.get)
-    conf=round(max(dragon_p, tiger_p, tie_p),2)
+    pred = max(result, key=result.get)
+    conf = round(max(dragon_p, tiger_p, tie_p),2)
     accuracy = round((correct/total)*100,2) if total>0 else 0
 
     return jsonify({

@@ -66,6 +66,7 @@ function addData(){
 }
 
 function loadAll(){
+
   // Prediction
   fetch("/predict")
   .then(r=>r.json())
@@ -88,14 +89,14 @@ function loadAll(){
   .then(r=>r.json())
   .then(data=>{
     let list="";
-    data.reverse().forEach((e,i)=>{
+    data.forEach(e=>{
       list += `<li>${e.dragon} vs ${e.tiger} → ${e.winner}</li>`;
     });
     document.getElementById("history").innerHTML=list;
   });
 }
 
-// auto load
+// Auto load
 loadAll();
 
 </script>

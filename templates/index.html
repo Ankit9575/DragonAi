@@ -1,43 +1,37 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Dragon AI Predictor</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+<meta charset="UTF-8">
+<title>Dragon AI Pro</title>
+<script src="https://cdn.tailwindcss.com"></script>
 </head>
 
-<body class="bg-gray-900 text-white min-h-screen p-5">
+<body class="bg-gray-900 text-white p-5">
 
-  <h1 class="text-4xl text-center mb-6 text-yellow-400">
-    🐉 Dragon vs 🐯 AI Predictor
-  </h1>
+<h1 class="text-3xl text-center text-yellow-400 mb-5">
+🐉 Dragon vs 🐯 AI Predictor PRO
+</h1>
 
-  <div class="max-w-xl mx-auto bg-gray-800 p-5 rounded shadow">
+<div class="max-w-xl mx-auto bg-gray-800 p-5 rounded">
 
-    <!-- Input -->
-    <input id="dragon" placeholder="Dragon Card (A,2-10,J,Q,K)"
-      class="w-full p-3 mb-3 text-black rounded">
+<input id="dragon" placeholder="Dragon Card" class="w-full p-2 mb-2 text-black">
+<input id="tiger" placeholder="Tiger Card" class="w-full p-2 mb-2 text-black">
 
-    <input id="tiger" placeholder="Tiger Card"
-      class="w-full p-3 mb-3 text-black rounded">
+<button onclick="addData()" class="bg-blue-500 w-full py-2">Add</button>
 
-    <button onclick="addData()"
-      class="bg-blue-600 w-full py-2 rounded hover:bg-blue-700">
-      ➕ Add Entry
-    </button>
+<h2 class="mt-4">🔮 Prediction</h2>
+<p id="result"></p>
 
-    <!-- Prediction -->
-    <div class="mt-5">
-      <h2 class="text-xl">🔮 Prediction:</h2>
-      <p id="result" class="text-green-400 text-lg"></p>
-    </div>
+<p id="accuracy" class="text-sm text-gray-400"></p>
+<p id="tie"></p>
 
-    <!-- Status -->
-    <div class="mt-4 text-sm text-gray-400">
-      Status: <span id="status">Checking...</span>
-    </div>
+<h3 class="mt-4">📊 Probabilities</h3>
+<p id="prob"></p>
 
-  </div>
+<h3 class="mt-4">📜 History</h3>
+<ul id="history"></ul>
+
+</div>
 
 <script>
 
@@ -55,11 +49,6 @@ function addData(){
   let d=document.getElementById("dragon").value.trim();
   let t=document.getElementById("tiger").value.trim();
 
-  if(!d || !t){
-    alert("Enter both cards");
-    return;
-  }
-
   fetch("/save-log",{
     method:"POST",
     headers:{"Content-Type":"application/json"},
@@ -73,24 +62,41 @@ function addData(){
   document.getElementById("dragon").value="";
   document.getElementById("tiger").value="";
 
-  predict();
+  setTimeout(loadAll,300);
 }
 
-function predict(){
+function loadAll(){
+  // Prediction
   fetch("/predict")
   .then(r=>r.json())
   .then(data=>{
     document.getElementById("result").innerText =
-      data.prediction
-        ? data.prediction + " ("+data.confidence+"%)"
-        : "Not enough data";
+      data.prediction ? data.prediction+" ("+data.confidence+"%)" : "Not enough data";
+
+    document.getElementById("accuracy").innerText =
+      "Accuracy: "+data.accuracy+"%";
+
+    document.getElementById("tie").innerText =
+      "Tie Chance: "+data.tie_prob+"%";
+
+    document.getElementById("prob").innerText =
+      "🐉 "+data.dragon_prob+"% | 🐯 "+data.tiger_prob+"% | 🤝 "+data.tie_prob+"%";
+  });
+
+  // History
+  fetch("/history")
+  .then(r=>r.json())
+  .then(data=>{
+    let list="";
+    data.reverse().forEach((e,i)=>{
+      list += `<li>${e.dragon} vs ${e.tiger} → ${e.winner}</li>`;
+    });
+    document.getElementById("history").innerHTML=list;
   });
 }
 
-// Check server status
-fetch("/predict")
-.then(()=>document.getElementById("status").innerText="🟢 Running")
-.catch(()=>document.getElementById("status").innerText="🔴 Error");
+// auto load
+loadAll();
 
 </script>
 

@@ -1,14 +1,12 @@
 from flask import Flask, request, jsonify, render_template
-from flask_cors import CORS
 import csv, os
 from collections import defaultdict
 
 app = Flask(__name__)
-CORS(app)
 
 FILE = "logs.csv"
 
-# Create CSV if not exists
+# Create CSV
 if not os.path.exists(FILE):
     with open(FILE, "w", newline="") as f:
         csv.writer(f).writerow(["dragon","tiger","winner"])
@@ -18,43 +16,79 @@ if not os.path.exists(FILE):
 def home():
     return render_template("index.html")
 
-# Save Data
+# Save log
 @app.route("/save-log", methods=["POST"])
 def save():
     data = request.json
     with open(FILE, "a", newline="") as f:
         csv.writer(f).writerow([data["dragonCard"], data["tigerCard"], data["winner"]])
-    return jsonify({"msg": "saved"})
+    return jsonify({"msg":"saved"})
+
+# Get history
+@app.route("/history")
+def history():
+    data=[]
+    with open(FILE) as f:
+        reader=csv.DictReader(f)
+        for row in reader:
+            data.append(row)
+    return jsonify(data[-20:])  # last 20 entries
 
 # AI Prediction
 @app.route("/predict")
 def predict():
-    data = []
+    history=[]
+
     with open(FILE) as f:
-        reader = csv.DictReader(f)
+        reader=csv.DictReader(f)
         for row in reader:
-            data.append(row["winner"])
+            history.append(row["winner"])
 
-    if len(data) < 5:
-        return jsonify({"prediction": None})
+    if len(history)<5:
+        return jsonify({"prediction":None})
 
-    patterns = defaultdict(lambda: {"Dragon":0, "Tiger":0, "Tie":0})
+    patterns=defaultdict(lambda:{"Dragon":0,"Tiger":0,"Tie":0})
 
-    for i in range(len(data)-2):
-        key = (data[i], data[i+1])
-        nxt = data[i+2]
-        patterns[key][nxt] += 1
+    correct=0
+    total=0
 
-    last = (data[-2], data[-1])
+    # Train + evaluate
+    for i in range(len(history)-2):
+        key=(history[i],history[i+1])
+        nxt=history[i+2]
+
+        if key in patterns:
+            pred=max(patterns[key], key=patterns[key].get)
+            if pred == nxt:
+                correct+=1
+            total+=1
+
+        patterns[key][nxt]+=1
+
+    last=(history[-2],history[-1])
 
     if last not in patterns:
-        return jsonify({"prediction": "Random", "confidence": 0})
+        return jsonify({"prediction":"Random","confidence":0,"accuracy":0,"tie_prob":0})
 
-    result = patterns[last]
-    pred = max(result, key=result.get)
-    conf = round(result[pred]/sum(result.values())*100, 2)
+    result=patterns[last]
+    total_count=sum(result.values())
 
-    return jsonify({"prediction": pred, "confidence": conf})
+    dragon_p = (result["Dragon"]/total_count)*100
+    tiger_p = (result["Tiger"]/total_count)*100
+    tie_p = (result["Tie"]/total_count)*100
+
+    pred=max(result, key=result.get)
+    conf=round(max(dragon_p, tiger_p, tie_p),2)
+    accuracy = round((correct/total)*100,2) if total>0 else 0
+
+    return jsonify({
+        "prediction":pred,
+        "confidence":conf,
+        "accuracy":accuracy,
+        "tie_prob":round(tie_p,2),
+        "dragon_prob":round(dragon_p,2),
+        "tiger_prob":round(tiger_p,2)
+    })
 
 if __name__ == "__main__":
     app.run(debug=True)
